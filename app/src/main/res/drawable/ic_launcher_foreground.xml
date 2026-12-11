@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold geometric RAED ascending BI bars + dynamic R swoosh centered in 66dp safe zone -->
+    <path
+        android:fillColor="#FFD8B4FE"
+        android:pathData="M31,52 L36,52 L36,68 L31,68 Z" />
+    <path
+        android:fillColor="#FFE9D5FF"
+        android:pathData="M39,45 L44,45 L44,65 L39,65 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M47,38 L52,38 L52,61 L47,61 Z" />
+    <!-- Geometric R letterform + upward growth arc -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53,33 L69,33 C76,33 79,38 79,44 C79,50 75,54 68,55 L78,73 L69,73 L60,57 L53,57 L53,50 L66,50 C70,50 72,48 72,44 C72,41 70,39 66,39 L53,39 Z" />
+    <path
+        android:fillColor="#FFC4B5FD"
+        android:pathData="M28,72 C46,69 65,58 79,42 C74,56 53,68 28,74 Z" />
+</vector>

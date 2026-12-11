@@ -1,0 +1,6 @@
+{
+  "name": "RAED",
+  "description": "RAED – رائد: منصة إدارة الأعمال الرقمية والذكاء المؤسسي | Enterprise SaaS & Business Intelligence Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

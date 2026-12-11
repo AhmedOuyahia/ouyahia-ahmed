@@ -1,0 +1,623 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isPlatformAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/platform_admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'tomtomsahor20@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidMemberUids(arr) {
+      return arr is list && arr.size() >= 1 && arr.size() <= 50 && arr[0] is string && (request.auth.uid in arr);
+    }
+
+    function isOrgMemberDoc(orgId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/organizations/$(orgId)) &&
+        (
+          request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)).data.memberUids ||
+          get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid
+        );
+    }
+
+    function isOrgOwner(orgId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/organizations/$(orgId)) &&
+        get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.preferredLanguage in ['ar', 'en', 'fr'] &&
+             data.preferredTheme in ['system', 'light', 'dark'] &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             (!('activeOrgId' in data) || (data.activeOrgId is string && data.activeOrgId.size() <= 128)) &&
+             (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 120)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40));
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.configId is string && data.configId.size() <= 64 &&
+             data.platformName is string && data.platformName.size() >= 1 && data.platformName.size() <= 120 &&
+             data.tagline is string && data.tagline.size() <= 240 &&
+             data.announcementText is string && data.announcementText.size() <= 500 &&
+             data.announcementActive is bool &&
+             data.starterPriceDzd is number && data.starterPriceDzd >= 0 &&
+             data.businessPriceDzd is number && data.businessPriceDzd >= 0 &&
+             data.proPriceDzd is number && data.proPriceDzd >= 0 &&
+             data.enterprisePriceDzd is number && data.enterprisePriceDzd >= 0 &&
+             data.defaultTaxRate is number && data.defaultTaxRate >= 0 && data.defaultTaxRate <= 100;
+    }
+
+    function isValidOrganization(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 160 &&
+             data.industry is string && data.industry.size() >= 1 && data.industry.size() <= 120 &&
+             data.country is string && data.country.size() >= 1 && data.country.size() <= 80 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+             data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 10 &&
+             data.language in ['ar', 'en', 'fr'] &&
+             data.timezone is string && data.timezone.size() <= 64 &&
+             data.fiscalYearStart is string && data.fiscalYearStart.size() <= 32 &&
+             data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100 &&
+             data.planTier in ['STARTER', 'BUSINESS', 'PROFESSIONAL', 'ENTERPRISE'] &&
+             data.subscriptionStatus in ['TRIAL', 'ACTIVE', 'SUSPENDED'] &&
+             data.status in ['ACTIVE', 'SUSPENDED'] &&
+             isBoundedStringList(data.memberUids, 50) && data.memberUids.size() >= 1 &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+             (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 80)) &&
+             (!('taxId' in data) || (data.taxId is string && data.taxId.size() <= 80)) &&
+             (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 160)) &&
+             (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40)) &&
+             (!('invoicePrefix' in data) || (data.invoicePrefix is string && data.invoicePrefix.size() <= 24)) &&
+             (!('docHeaderNote' in data) || (data.docHeaderNote is string && data.docHeaderNote.size() <= 300)) &&
+             (!('docFooterNote' in data) || (data.docFooterNote is string && data.docFooterNote.size() <= 300)) &&
+             (!('customLogoUri' in data) || (data.customLogoUri is string && data.customLogoUri.size() <= 1000));
+    }
+
+    function isValidOrgMember(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.roleCode is string && data.roleCode.size() >= 2 && data.roleCode.size() <= 64 &&
+             data.department is string && data.department.size() <= 100 &&
+             data.salaryDzd is number && data.salaryDzd >= 0 &&
+             data.status in ['ACTIVE', 'ON_LEAVE', 'SUSPENDED'] &&
+             (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
+             (!('customRoleId' in data) || (data.customRoleId is string && data.customRoleId.size() <= 128)) &&
+             (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128)) &&
+             (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 120)) &&
+             (!('managerName' in data) || (data.managerName is string && data.managerName.size() <= 120)) &&
+             (!('hireDate' in data) || (data.hireDate is string && data.hireDate.size() <= 32)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('contractType' in data) || (data.contractType is string && data.contractType.size() <= 60));
+    }
+
+    function isValidCustomRole(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.description is string && data.description.size() <= 240 &&
+             isBoundedStringList(data.allowedModules, 20) &&
+             data.canView is bool && data.canCreate is bool && data.canEdit is bool &&
+             data.canDelete is bool && data.canExport is bool && data.canApprove is bool;
+    }
+
+    function isValidOrgBranch(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+             data.managerName is string && data.managerName.size() <= 120 &&
+             data.status in ['ACTIVE', 'INACTIVE'] &&
+             data.monthlyRevenueDzd is number && data.monthlyRevenueDzd >= 0 &&
+             data.monthlyExpenseDzd is number && data.monthlyExpenseDzd >= 0 &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40));
+    }
+
+    function isValidTransaction(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.type in ['INCOME', 'EXPENSE', 'BUDGET', 'DEBT'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.amount is number && data.amount > 0 &&
+             data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 10 &&
+             data.exchangeRate is number && data.exchangeRate > 0 &&
+             data.amountDzd is number && data.amountDzd >= 0 &&
+             data.accountName is string && data.accountName.size() <= 100 &&
+             data.paymentMethod is string && data.paymentMethod.size() <= 60 &&
+             data.paymentStatus in ['PAID', 'PENDING', 'PARTIAL', 'OVERDUE'] &&
+             data.dateMillis is int && data.dateMillis > 0 &&
+             data.createdByUid is string && data.createdByUid.size() <= 128 &&
+             (!('partyName' in data) || (data.partyName is string && data.partyName.size() <= 140)) &&
+             (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128)) &&
+             (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160));
+    }
+
+    function isValidInvoice(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 2 && data.invoiceNumber.size() <= 60 &&
+             data.invoiceType in ['SALES', 'PURCHASE', 'PROFORMA', 'CREDIT_NOTE', 'DEBIT_NOTE'] &&
+             data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 160 &&
+             data.partyTaxId is string && data.partyTaxId.size() <= 80 &&
+             data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 10 &&
+             data.subtotal is number && data.subtotal >= 0 &&
+             data.discountAmount is number && data.discountAmount >= 0 &&
+             data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100 &&
+             data.taxAmount is number && data.taxAmount >= 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.remainingAmount is number && data.remainingAmount >= 0 &&
+             data.status in ['DRAFT', 'ISSUED', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED'] &&
+             data.issueDateMillis is int && data.issueDateMillis > 0 &&
+             data.dueDateMillis is int && data.dueDateMillis > 0 &&
+             data.itemsSummary is string && data.itemsSummary.size() <= 1000 &&
+             data.createdByUid is string && data.createdByUid.size() <= 128 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('verificationToken' in data) || (data.verificationToken is string && data.verificationToken.size() <= 128));
+    }
+
+    function isValidCustomer(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.customerType in ['INDIVIDUAL', 'COMPANY', 'ENTERPRISE'] &&
+             data.pipelineStage in ['LEAD', 'CONTACTED', 'NEGOTIATION', 'PROPOSAL', 'WON', 'LOST'] &&
+             data.dealValueDzd is number && data.dealValueDzd >= 0 &&
+             data.totalSalesDzd is number && data.totalSalesDzd >= 0 &&
+             data.status in ['ACTIVE', 'ARCHIVED'] &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('nextFollowUp' in data) || (data.nextFollowUp is string && data.nextFollowUp.size() <= 60));
+    }
+
+    function isValidSupplier(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.category is string && data.category.size() <= 100 &&
+             data.poStatus in ['REQUEST', 'APPROVED', 'ORDERED', 'RECEIVED', 'INVOICED', 'PAID'] &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.totalSpendDzd is number && data.totalSpendDzd >= 0 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+             (!('contractRef' in data) || (data.contractRef is string && data.contractRef.size() <= 100)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidProduct(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 60 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.category is string && data.category.size() <= 80 &&
+             data.warehouse is string && data.warehouse.size() <= 80 &&
+             data.unit is string && data.unit.size() <= 32 &&
+             data.unitPriceDzd is number && data.unitPriceDzd >= 0 &&
+             data.costPriceDzd is number && data.costPriceDzd >= 0 &&
+             data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100 &&
+             data.stockQuantity is int && data.stockQuantity >= 0 &&
+             data.minStockAlert is int && data.minStockAlert >= 0 &&
+             data.active is bool &&
+             (!('batchCode' in data) || (data.batchCode is string && data.batchCode.size() <= 60));
+    }
+
+    function isValidStockMovement(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.productId is string && data.productId.size() <= 128 &&
+             data.productName is string && data.productName.size() <= 160 &&
+             data.movementType in ['IN', 'OUT', 'TRANSFER', 'ADJUSTMENT'] &&
+             data.quantityDelta is int &&
+             data.warehouse is string && data.warehouse.size() <= 80 &&
+             data.referenceNote is string && data.referenceNote.size() <= 240 &&
+             data.actorUid is string && data.actorUid.size() <= 128;
+    }
+
+    function isValidAttendance(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+             data.recordType in ['CHECK_IN', 'CHECK_OUT', 'LEAVE_REQUEST'] &&
+             data.status in ['PRESENT', 'LATE', 'ABSENT', 'PENDING', 'APPROVED', 'REJECTED'] &&
+             data.dateLabel is string && data.dateLabel.size() <= 40 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 120));
+    }
+
+    function isValidProject(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 160 &&
+             data.goal is string && data.goal.size() <= 400 &&
+             data.managerName is string && data.managerName.size() <= 120 &&
+             data.budgetDzd is number && data.budgetDzd >= 0 &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             data.status in ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED'] &&
+             (!('teamSummary' in data) || (data.teamSummary is string && data.teamSummary.size() <= 200)) &&
+             (!('deadlineLabel' in data) || (data.deadlineLabel is string && data.deadlineLabel.size() <= 40));
+    }
+
+    function isValidTask(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.projectId is string && data.projectId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.assigneeName is string && data.assigneeName.size() <= 120 &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+             data.status in ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] &&
+             data.dueDateMillis is int && data.dueDateMillis > 0 &&
+             data.overdue is bool &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('commentsSummary' in data) || (data.commentsSummary is string && data.commentsSummary.size() <= 500));
+    }
+
+    function isValidDocument(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.orgName is string && data.orgName.size() >= 1 && data.orgName.size() <= 160 &&
+             data.docType is string && data.docType.size() >= 2 && data.docType.size() <= 80 &&
+             data.refNumber is string && data.refNumber.size() >= 2 && data.refNumber.size() <= 80 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             data.bodyContent is string && data.bodyContent.size() <= 8000 &&
+             data.partyName is string && data.partyName.size() <= 160 &&
+             data.amountDzd is number && data.amountDzd >= 0 &&
+             data.currency is string && data.currency.size() <= 10 &&
+             data.status in ['VALID', 'CANCELLED', 'EXPIRED'] &&
+             data.verificationToken is string && data.verificationToken.size() >= 8 && data.verificationToken.size() <= 128 &&
+             data.version is int && data.version >= 1 &&
+             data.issuedDateLabel is string && data.issuedDateLabel.size() <= 40 &&
+             data.createdByUid is string && data.createdByUid.size() <= 128;
+    }
+
+    function isValidNotification(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() <= 500 &&
+             data.category in ['TASK', 'INVOICE', 'FINANCE', 'INVENTORY', 'PROJECT', 'SYSTEM'] &&
+             data.targetModule is string && data.targetModule.size() <= 60 &&
+             data.readFlag is bool &&
+             (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128));
+    }
+
+    function isValidAuditLog(data, orgId) {
+      return data.orgId == orgId &&
+             isValidMemberUids(data.memberUids) &&
+             data.actorUid is string && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() <= 120 &&
+             data.action is string && data.action.size() <= 60 &&
+             data.entityType is string && data.entityType.size() <= 60 &&
+             data.summary is string && data.summary.size() <= 400 &&
+             (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128)) &&
+             (!('oldValue' in data) || (data.oldValue is string && data.oldValue.size() <= 200)) &&
+             (!('newValue' in data) || (data.newValue is string && data.newValue.size() <= 200));
+    }
+
+    function isValidPublicVerification(data) {
+      return data.orgId is string && data.orgId.size() <= 128 &&
+             data.ownerUid is string && data.ownerUid.size() <= 128 &&
+             data.orgName is string && data.orgName.size() >= 1 && data.orgName.size() <= 160 &&
+             data.docType is string && data.docType.size() >= 2 && data.docType.size() <= 80 &&
+             data.refNumber is string && data.refNumber.size() >= 2 && data.refNumber.size() <= 80 &&
+             data.issuedDateLabel is string && data.issuedDateLabel.size() <= 40 &&
+             data.status in ['VALID', 'CANCELLED', 'EXPIRED'];
+    }
+
+    // --- COLLECTIONS ---
+
+    match /platform_admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isPlatformAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /platform_config/{configId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isPlatformAdmin() && isValidId(configId) &&
+        isValidPlatformConfig(incoming()) && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'email', 'displayName', 'preferredLanguage', 'preferredTheme', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'preferredLanguage', 'preferredTheme', 'activeOrgId', 'jobTitle', 'phone', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming()) &&
+        isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredLanguage', 'preferredTheme', 'activeOrgId', 'jobTitle', 'phone', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isSignedIn() && isValidId(orgId) && (
+        request.auth.uid in existing().memberUids || existing().ownerId == request.auth.uid || isPlatformAdmin()
+      );
+      allow list: if isSignedIn() && (
+        request.auth.uid in resource.data.memberUids || isPlatformAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(orgId) &&
+        isValidOrganization(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        (request.auth.uid in incoming().memberUids) &&
+        incoming().status == 'ACTIVE' &&
+        isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() && isValidId(orgId) &&
+        isValidOrganization(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) && (
+          (existing().ownerId == request.auth.uid &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'industry', 'country', 'city', 'address', 'registrationNumber', 'taxId', 'currency', 'language', 'timezone', 'contactEmail', 'contactPhone', 'fiscalYearStart', 'taxRatePercent', 'invoicePrefix', 'docHeaderNote', 'docFooterNote', 'customLogoUri', 'planTier', 'subscriptionStatus', 'memberUids', 'updatedAt'])) ||
+          (isPlatformAdmin() &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['planTier', 'subscriptionStatus', 'status', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(orgId) && existing().ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(memberId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(memberId) &&
+          isValidOrgMember(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(memberId) &&
+          isValidOrgMember(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(memberId) && isOrgOwner(orgId);
+      }
+
+      match /roles/{roleId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(roleId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(roleId) &&
+          isValidCustomRole(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(roleId) &&
+          isValidCustomRole(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(roleId) && isOrgOwner(orgId);
+      }
+
+      match /branches/{branchId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(branchId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(branchId) &&
+          isValidOrgBranch(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(branchId) &&
+          isValidOrgBranch(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(branchId) && isOrgOwner(orgId);
+      }
+
+      match /transactions/{txId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(txId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(txId) &&
+          isValidTransaction(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          incoming().createdByUid == request.auth.uid &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(txId) &&
+          isValidTransaction(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          incoming().createdByUid == existing().createdByUid &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(txId) && isOrgOwner(orgId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(invoiceId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          incoming().createdByUid == request.auth.uid &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          incoming().createdByUid == existing().createdByUid &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(invoiceId) && isOrgOwner(orgId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(customerId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(customerId) &&
+          isValidCustomer(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(customerId) &&
+          isValidCustomer(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(customerId) && isOrgOwner(orgId);
+      }
+
+      match /suppliers/{supplierId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(supplierId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(supplierId) &&
+          isValidSupplier(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(supplierId) &&
+          isValidSupplier(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(supplierId) && isOrgOwner(orgId);
+      }
+
+      match /products/{productId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(productId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(productId) &&
+          isValidProduct(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(productId) &&
+          isValidProduct(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(productId) && isOrgOwner(orgId);
+      }
+
+      match /stock_movements/{movementId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(movementId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(movementId) &&
+          isValidStockMovement(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          incoming().actorUid == request.auth.uid &&
+          isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+
+      match /attendance/{recordId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(recordId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(recordId) &&
+          isValidAttendance(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(recordId) &&
+          isValidAttendance(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(recordId) && isOrgOwner(orgId);
+      }
+
+      match /projects/{projectId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(projectId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(projectId) &&
+          isValidProject(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(projectId) &&
+          isValidProject(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(projectId) && isOrgOwner(orgId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(taskId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(taskId) &&
+          isValidTask(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(taskId) &&
+          isValidTask(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(taskId) && isOrgOwner(orgId);
+      }
+
+      match /documents/{docId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(docId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(docId) &&
+          isValidDocument(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          incoming().createdByUid == request.auth.uid &&
+          isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(docId) &&
+          isValidDocument(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          incoming().createdByUid == existing().createdByUid &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(docId) && isOrgOwner(orgId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(notifId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(notifId) &&
+          isValidNotification(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          isValidTimestamp(incoming().createdAt);
+        allow update: if isSignedIn() && isValidId(orgId) && isValidId(notifId) &&
+          isValidNotification(incoming(), orgId) && request.auth.uid in existing().memberUids &&
+          incoming().orgId == existing().orgId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(notifId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /audit_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(logId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(orgId) && isValidId(logId) &&
+          isValidAuditLog(incoming(), orgId) && isOrgMemberDoc(orgId) &&
+          incoming().actorUid == request.auth.uid &&
+          isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+    }
+
+    // Non-PII public-safe document verification lookup by token (no list allowed)
+    match /doc_verifications/{token} {
+      allow get: if isSignedIn() && isValidId(token);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(token) &&
+        isValidPublicVerification(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        isOrgMemberDoc(incoming().orgId) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() && isValidId(token) &&
+        isValidPublicVerification(incoming()) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().orgId == existing().orgId &&
+        incoming().ownerUid == existing().ownerUid &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

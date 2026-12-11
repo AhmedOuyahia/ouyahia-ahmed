@@ -1,0 +1,503 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated platform user profile and UI preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["ar", "en", "fr"] },
+        "preferredTheme": { "type": "string", "enum": ["system", "light", "dark"] },
+        "activeOrgId": { "type": "string" },
+        "jobTitle": { "type": "string" },
+        "phone": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "preferredLanguage", "preferredTheme", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Central Super Admin platform branding, pricing plans, and global announcements",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "platformName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "announcementText": { "type": "string" },
+        "announcementActive": { "type": "boolean" },
+        "starterPriceDzd": { "type": "number" },
+        "businessPriceDzd": { "type": "number" },
+        "proPriceDzd": { "type": "number" },
+        "enterprisePriceDzd": { "type": "number" },
+        "defaultTaxRate": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "platformName", "tagline", "announcementText", "announcementActive", "starterPriceDzd", "businessPriceDzd", "proPriceDzd", "enterprisePriceDzd", "defaultTaxRate", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant organization workspace",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "industry": { "type": "string" },
+        "country": { "type": "string" },
+        "city": { "type": "string" },
+        "address": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "taxId": { "type": "string" },
+        "currency": { "type": "string" },
+        "language": { "type": "string" },
+        "timezone": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "fiscalYearStart": { "type": "string" },
+        "taxRatePercent": { "type": "number" },
+        "invoicePrefix": { "type": "string" },
+        "docHeaderNote": { "type": "string" },
+        "docFooterNote": { "type": "string" },
+        "customLogoUri": { "type": "string" },
+        "planTier": { "type": "string", "enum": ["STARTER", "BUSINESS", "PROFESSIONAL", "ENTERPRISE"] },
+        "subscriptionStatus": { "type": "string", "enum": ["TRIAL", "ACTIVE", "SUSPENDED"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "industry", "country", "city", "currency", "language", "timezone", "fiscalYearStart", "taxRatePercent", "planTier", "subscriptionStatus", "status", "memberUids", "createdAt", "updatedAt"]
+    },
+    "OrgMember": {
+      "title": "OrgMember",
+      "description": "Employee & RBAC member inside an organization",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "roleCode": { "type": "string" },
+        "customRoleId": { "type": "string" },
+        "department": { "type": "string" },
+        "jobTitle": { "type": "string" },
+        "branchId": { "type": "string" },
+        "managerName": { "type": "string" },
+        "hireDate": { "type": "string" },
+        "phone": { "type": "string" },
+        "contractType": { "type": "string" },
+        "salaryDzd": { "type": "number" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "displayName", "email", "roleCode", "department", "salaryDzd", "status", "createdAt", "updatedAt"]
+    },
+    "CustomRole": {
+      "title": "CustomRole",
+      "description": "Custom RBAC role with granular action flags",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "allowedModules": { "type": "array" },
+        "canView": { "type": "boolean" },
+        "canCreate": { "type": "boolean" },
+        "canEdit": { "type": "boolean" },
+        "canDelete": { "type": "boolean" },
+        "canExport": { "type": "boolean" },
+        "canApprove": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "name", "description", "allowedModules", "canView", "canCreate", "canEdit", "canDelete", "canExport", "canApprove", "createdAt", "updatedAt"]
+    },
+    "OrgBranch": {
+      "title": "OrgBranch",
+      "description": "Organization branch unit",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "city": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "managerName": { "type": "string" },
+        "status": { "type": "string" },
+        "monthlyRevenueDzd": { "type": "number" },
+        "monthlyExpenseDzd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "name", "city", "managerName", "status", "monthlyRevenueDzd", "monthlyExpenseDzd", "createdAt", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "Financial transaction, budget, debt, or treasury entry",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "type": { "type": "string", "enum": ["INCOME", "EXPENSE", "BUDGET", "DEBT"] },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "exchangeRate": { "type": "number" },
+        "amountDzd": { "type": "number" },
+        "accountName": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "dateMillis": { "type": "integer" },
+        "partyName": { "type": "string" },
+        "projectId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "notes": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "type", "category", "title", "amount", "currency", "exchangeRate", "amountDzd", "accountName", "paymentMethod", "paymentStatus", "dateMillis", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "InvoiceRecord": {
+      "title": "InvoiceRecord",
+      "description": "Sales, purchase, proforma invoice or credit/debit note",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "invoiceNumber": { "type": "string" },
+        "invoiceType": { "type": "string" },
+        "partyName": { "type": "string" },
+        "partyTaxId": { "type": "string" },
+        "currency": { "type": "string" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "taxRatePercent": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "status": { "type": "string" },
+        "issueDateMillis": { "type": "integer" },
+        "dueDateMillis": { "type": "integer" },
+        "itemsSummary": { "type": "string" },
+        "notes": { "type": "string" },
+        "verificationToken": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "invoiceNumber", "invoiceType", "partyName", "partyTaxId", "currency", "subtotal", "discountAmount", "taxRatePercent", "taxAmount", "totalAmount", "paidAmount", "remainingAmount", "status", "issueDateMillis", "dueDateMillis", "itemsSummary", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "CRM customer and sales pipeline record",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "customerType": { "type": "string" },
+        "pipelineStage": { "type": "string" },
+        "dealValueDzd": { "type": "number" },
+        "totalSalesDzd": { "type": "number" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "notes": { "type": "string" },
+        "nextFollowUp": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "name", "customerType", "pipelineStage", "dealValueDzd", "totalSalesDzd", "status", "createdAt", "updatedAt"]
+    },
+    "SupplierRecord": {
+      "title": "SupplierRecord",
+      "description": "Supplier and procurement cycle record",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "poStatus": { "type": "string" },
+        "rating": { "type": "integer" },
+        "totalSpendDzd": { "type": "number" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "contractRef": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "name", "category", "poStatus", "rating", "totalSpendDzd", "createdAt", "updatedAt"]
+    },
+    "ProductRecord": {
+      "title": "ProductRecord",
+      "description": "Product and warehouse inventory item",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "sku": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "warehouse": { "type": "string" },
+        "unit": { "type": "string" },
+        "unitPriceDzd": { "type": "number" },
+        "costPriceDzd": { "type": "number" },
+        "taxRatePercent": { "type": "number" },
+        "stockQuantity": { "type": "integer" },
+        "minStockAlert": { "type": "integer" },
+        "batchCode": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "sku", "name", "category", "warehouse", "unit", "unitPriceDzd", "costPriceDzd", "taxRatePercent", "stockQuantity", "minStockAlert", "active", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable stock movement audit trail",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "movementType": { "type": "string" },
+        "quantityDelta": { "type": "integer" },
+        "warehouse": { "type": "string" },
+        "referenceNote": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "productId", "productName", "movementType", "quantityDelta", "warehouse", "referenceNote", "actorUid", "createdAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "HR attendance log or leave request",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "employeeName": { "type": "string" },
+        "recordType": { "type": "string" },
+        "status": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "notes": { "type": "string" },
+        "approvedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "employeeName", "recordType", "status", "dateLabel", "createdAt", "updatedAt"]
+    },
+    "ProjectRecord": {
+      "title": "ProjectRecord",
+      "description": "Enterprise project with budget and progress",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "goal": { "type": "string" },
+        "managerName": { "type": "string" },
+        "teamSummary": { "type": "string" },
+        "deadlineLabel": { "type": "string" },
+        "budgetDzd": { "type": "number" },
+        "progressPercent": { "type": "integer" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "name", "goal", "managerName", "budgetDzd", "progressPercent", "status", "createdAt", "updatedAt"]
+    },
+    "TaskRecord": {
+      "title": "TaskRecord",
+      "description": "Kanban/calendar task under a project",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "projectId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "assigneeName": { "type": "string" },
+        "priority": { "type": "string" },
+        "status": { "type": "string" },
+        "dueDateMillis": { "type": "integer" },
+        "overdue": { "type": "boolean" },
+        "commentsSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "projectId", "title", "assigneeName", "priority", "status", "dueDateMillis", "overdue", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Official RAED document with QR verification token",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "orgName": { "type": "string" },
+        "docType": { "type": "string" },
+        "refNumber": { "type": "string" },
+        "title": { "type": "string" },
+        "bodyContent": { "type": "string" },
+        "partyName": { "type": "string" },
+        "amountDzd": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["VALID", "CANCELLED", "EXPIRED"] },
+        "verificationToken": { "type": "string" },
+        "version": { "type": "integer" },
+        "issuedDateLabel": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "orgName", "docType", "refNumber", "title", "bodyContent", "partyName", "amountDzd", "currency", "status", "verificationToken", "version", "issuedDateLabel", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Unified organization notification",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "targetModule": { "type": "string" },
+        "targetId": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "title", "body", "category", "targetModule", "readFlag", "createdAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable security and change audit log",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "oldValue": { "type": "string" },
+        "newValue": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "memberUids", "actorUid", "actorName", "action", "entityType", "summary", "createdAt"]
+    },
+    "PublicDocVerification": {
+      "title": "PublicDocVerification",
+      "description": "Non-PII document authenticity verification record for QR scanning",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "orgName": { "type": "string" },
+        "docType": { "type": "string" },
+        "refNumber": { "type": "string" },
+        "issuedDateLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["VALID", "CANCELLED", "EXPIRED"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "ownerUid", "orgName", "docType", "refNumber", "issuedDateLabel", "status", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and preferences"
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Central platform configuration and subscription tiers"
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organization tenant root"
+    },
+    "/organizations/{orgId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/OrgMember" },
+      "description": "Organization employees and RBAC roles"
+    },
+    "/organizations/{orgId}/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/CustomRole" },
+      "description": "Custom organization RBAC roles"
+    },
+    "/organizations/{orgId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/OrgBranch" },
+      "description": "Organization branches"
+    },
+    "/organizations/{orgId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "Financial transactions"
+    },
+    "/organizations/{orgId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceRecord" },
+      "description": "Invoices and credit/debit notes"
+    },
+    "/organizations/{orgId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "CRM customers"
+    },
+    "/organizations/{orgId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/SupplierRecord" },
+      "description": "Suppliers and procurement"
+    },
+    "/organizations/{orgId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductRecord" },
+      "description": "Products and stock levels"
+    },
+    "/organizations/{orgId}/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Stock movement logs"
+    },
+    "/organizations/{orgId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "HR attendance and leave requests"
+    },
+    "/organizations/{orgId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectRecord" },
+      "description": "Projects"
+    },
+    "/organizations/{orgId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskRecord" },
+      "description": "Project tasks"
+    },
+    "/organizations/{orgId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Document center archive"
+    },
+    "/organizations/{orgId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Organization notifications"
+    },
+    "/organizations/{orgId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable audit log"
+    },
+    "/doc_verifications/{token}": {
+      "schema": { "$ref": "#/entities/PublicDocVerification" },
+      "description": "Non-PII document verification lookup by QR token"
+    }
+  }
+}
